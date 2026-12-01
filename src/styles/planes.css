@@ -1090,3 +1090,66 @@
   .planes-filter-bar { gap: 8px; }
   .planes-search-wrap { min-width: 120px; }
 }
+
+/* Catálogo Checua: paleta del dashboard y control de publicación. */
+.planes-page .planes-header { align-items:center; margin-bottom:22px; }
+.planes-page .planes-title { font-size:28px; letter-spacing:-.035em; }
+.planes-page .planes-subtitle { margin-top:6px; line-height:1.5; }
+.planes-page .btn-nuevo-plan { background:var(--checua-gold,#c5a368); color:#2d241e; font-weight:750; padding:11px 16px; box-shadow:var(--shadow); }
+.planes-page .btn-nuevo-plan:hover { background:#b99455; }
+.planes-page .planes-kpis { grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+.planes-page .kpi-card { min-width:0; padding:17px 14px; gap:12px; background:var(--surface,#fff); box-shadow:var(--shadow); border-radius:14px; border-left-width:3px; }
+.planes-page .kpi-card.line-blue { border-left-color:var(--blue,#4a7c9d); }
+.planes-page .kpi-card.line-green { border-left-color:#43805a; }
+.planes-page .kpi-card.line-inactive { border-left-color:#a39489; }
+.planes-page .kpi-card.line-gold { border-left-color:var(--checua-gold,#c5a368); }
+.planes-page .kpi-icon { background:#f5efe4; color:#8c6a32; }
+.planes-page .line-green .kpi-icon { background:#eaf4eb; color:#35734d; }
+.planes-page .line-inactive .kpi-icon { background:#f1eeea; color:#81776c; }
+.planes-page .line-blue .kpi-icon { background:var(--blue-bg,#f0f4f7); color:var(--blue,#4a7c9d); }
+.planes-page .kpi-info p { line-height:1.35; margin-top:4px; }
+.planes-page .planes-filter-bar { background:var(--surface,#fff); box-shadow:var(--shadow); padding:12px; gap:9px; }
+.planes-page .planes-search-wrap { border:1px solid var(--border); border-radius:9px; min-width:190px; }
+.planes-page .planes-search-wrap:focus-within { border-color:var(--checua-gold); }
+.plan-status-filter { display:flex; align-items:center; gap:3px; padding:3px; border:1px solid var(--border,#e8e4db); background:var(--bg,#faf9f6); border-radius:9px; }
+.plan-status-filter button { padding:7px 10px; border:0; border-radius:6px; background:transparent; color:var(--text-secondary); font:inherit; font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap; }
+.plan-status-filter button.selected { background:#fff; color:#745322; box-shadow:0 1px 3px #2d241e18; }
+.plan-status-filter button:focus-visible,.plan-status-switch:focus-visible { outline:2px solid var(--checua-gold); outline-offset:3px; }
+.planes-page .planes-table-wrap { border-radius:14px; box-shadow:var(--shadow); }
+.planes-page .planes-table { min-width:1060px; }
+.planes-page .planes-table thead { background:#f8f5ef; }
+.planes-page .planes-table th { color:var(--text-secondary); padding:13px 10px; }
+.planes-page .planes-table td { padding:12px 10px; border-bottom-color:#f0ece5; }
+.planes-page .planes-table th:nth-child(4),.planes-page .planes-table td:nth-child(4) { min-width:230px; }
+.planes-page .planes-table th:nth-child(5),.planes-page .planes-table td:nth-child(5) { min-width:116px; }
+.planes-page .planes-table th:nth-child(6),.planes-page .planes-table td:nth-child(6) { min-width:170px; }
+.planes-page .planes-table td:last-child,.planes-page .planes-table th:last-child { min-width:180px; }
+.planes-page .plan-name-cell { min-width:210px; }
+.planes-page .plan-name { max-width:230px; white-space:normal; line-height:1.35; overflow-wrap:anywhere; }
+.planes-page .plan-desc-short { color:var(--text-secondary); max-width:230px; }
+.planes-page .plan-thumb { width:43px; height:43px; border-radius:10px; }
+.planes-page .plan-group-row { background:#faf5ea; }
+.planes-page .plan-group-row td { border-top:1px solid #e8d9bd; }
+.planes-page .plan-child-row { background:#fbfcf9; }
+.planes-page .plan-inactive-row { background:#f8f7f5; }
+.planes-page .plan-inactive-row .plan-thumb { filter:saturate(.35); }
+.planes-page .plan-inactive-row .plan-name { color:var(--text-secondary); }
+.plan-status-switch { display:inline-flex; align-items:center; gap:7px; min-width:102px; border:1px solid transparent; border-radius:8px; padding:7px 8px; font:inherit; font-size:11px; font-weight:700; cursor:pointer; white-space:nowrap; transition:background .15s; }
+.plan-status-switch.is-active { color:#28623e; background:#edf6ed; border-color:#d1e7d4; }
+.plan-status-switch.is-inactive { color:#73685f; background:#f1eeea; border-color:#e2dcd5; }
+.plan-status-switch:disabled { opacity:.65; cursor:wait; }
+.plan-switch-track { display:inline-flex; align-items:center; flex:none; width:29px; height:17px; border-radius:20px; padding:2px; background:#a99e94; }
+.plan-switch-track>span { width:13px; height:13px; border-radius:50%; background:white; box-shadow:0 1px 2px #0002; transition:transform .15s; }
+.is-active .plan-switch-track { background:#45835b; }
+.is-active .plan-switch-track>span { transform:translateX(12px); }
+.planes-page .action-buttons { flex-wrap:wrap; gap:5px; }
+.planes-page .action-btn { padding:7px 8px; border-radius:7px; }
+.planes-page .action-ver { background:#f5f1e8; border-color:#e5d9c3; color:#785b2c; }
+.planes-page .action-editar { background:#fff; border-color:var(--border); color:var(--text-secondary); }
+.planes-page .action-eliminar { background:#fff6f3; border-color:#efd6ce; color:#a34f37; }
+.plan-status-notice { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; padding:12px 14px; border-radius:9px; font-size:13px; border:1px solid; }
+.plan-status-notice.success { background:#edf6ed; color:#28623e; border-color:#d1e7d4; }
+.plan-status-notice.error { background:#fff3ef; color:#a34f37; border-color:#efd6ce; }
+.plan-status-notice button { display:grid; place-items:center; border:0; background:transparent; color:inherit; cursor:pointer; padding:4px; }
+@media(max-width:950px){.planes-page .planes-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}.planes-page .planes-table{min-width:1060px;}}
+@media(max-width:520px){.planes-page .planes-kpis{gap:8px;}.planes-page .kpi-card{padding:12px 9px;gap:7px;}.planes-page .kpi-icon{width:32px;height:32px;}.planes-page .kpi-icon svg{width:18px;}.planes-page .kpi-info h3{font-size:22px;}.planes-page .kpi-info p{font-size:11px;}.planes-page .plan-status-filter{width:100%;}.plan-status-filter button{flex:1;}.planes-page .planes-search-wrap{flex-basis:100%;}}
