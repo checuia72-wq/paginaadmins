@@ -1153,3 +1153,22 @@
 .plan-status-notice button { display:grid; place-items:center; border:0; background:transparent; color:inherit; cursor:pointer; padding:4px; }
 @media(max-width:950px){.planes-page .planes-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}.planes-page .planes-table{min-width:1060px;}}
 @media(max-width:520px){.planes-page .planes-kpis{gap:8px;}.planes-page .kpi-card{padding:12px 9px;gap:7px;}.planes-page .kpi-icon{width:32px;height:32px;}.planes-page .kpi-icon svg{width:18px;}.planes-page .kpi-info h3{font-size:22px;}.planes-page .kpi-info p{font-size:11px;}.planes-page .plan-status-filter{width:100%;}.plan-status-filter button{flex:1;}.planes-page .planes-search-wrap{flex-basis:100%;}}
+
+
+/* Fechas vigentes e historial plegable del editor de planes */
+.planes-page .plan-date-editor { display:grid; gap:10px; }
+.planes-page .plan-date-heading { display:flex; align-items:center; gap:8px; color:#416647; font-size:12px; }
+.planes-page .plan-date-heading>span,.planes-page .plan-date-count { display:inline-flex; justify-content:center; align-items:center; min-width:24px; padding:3px 7px; border-radius:20px; font-size:11px; font-weight:700; background:#eaf2e9; color:#416647; }
+.planes-page .plan-date-empty { padding:8px; color:var(--text-secondary,#6b5c51); font-size:12px; }
+.planes-page .plan-date-history { border:1px solid var(--border,#e8e4db); border-radius:10px; background:#faf8f4; overflow:hidden; }
+.planes-page .plan-date-history>summary { display:flex; align-items:center; gap:8px; padding:12px; color:#765f40; font-size:13px; font-weight:650; cursor:pointer; list-style:none; }
+.planes-page .plan-date-history>summary::-webkit-details-marker { display:none; }
+.planes-page .plan-date-history>summary:focus-visible { outline:2px solid var(--checua-gold,#c5a368); outline-offset:-3px; }
+.planes-page .plan-date-count { margin-left:auto; background:#eee7db; color:#765f40; }
+.planes-page .plan-date-chevron { flex:none; transition:transform .15s; }
+.planes-page .plan-date-history[open] .plan-date-chevron { transform:rotate(90deg); }
+.planes-page .plan-date-history-body { padding:0 12px 12px; }
+.planes-page .plan-date-history-body>p { margin:0 0 8px; font-size:11px; line-height:1.5; color:var(--text-secondary,#6b5c51); }
+.planes-page .plan-date-history-body>.dynamic-list { max-height:240px; overflow-y:auto; background:#f5f2ed; }
+.planes-page .plan-date-history-body .dynamic-item { background:#fcfbf9; }
+.planes-page .plan-date-editor .dynamic-item input { min-width:0; }
