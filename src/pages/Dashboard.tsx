@@ -6,7 +6,8 @@ import "../styles/desktop-admin-tuning.css";
 import "../styles/sidebar-admin.css";
 import { NavLink, Outlet, useNavigate, useLocation } from "react-router-dom";
 import { logout } from "../services/auth.service";
-import { appRoleLabel, getCurrentRole, type AppRole } from "../services/role.service";
+import OfflineSnackSyncBanner from "../components/OfflineSnackSyncBanner";
+import { appRoleLabel, getCurrentRole, lastPreparedGuideId, type AppRole } from "../services/role.service";
 import { getMyGuideSalesPermissions, type GuideSalesPermissions } from "../services/guideSalesAccess.service";
 import { CalendarDays, Package, Users, UserCheck, LogOut, Menu, X, LayoutDashboard, ClipboardList, ChevronLeft, ChevronRight, Settings2, Tags, ShoppingCart, Boxes, CirclePlus, Store, ArrowRightLeft, ShieldCheck, HandCoins, PackageMinus, History, Bot } from "lucide-react";
 
@@ -86,7 +87,18 @@ function Dashboard() {
   }, [menuOpen]);
   useEffect(() => { document.body.style.overflow = menuOpen ? "hidden" : ""; return () => { document.body.style.overflow = ""; }; }, [menuOpen]);
 
-  const cerrarSesion = async (porInactividad = false) => { await logout(); navigate("/", { replace: true, state: porInactividad ? { motivo: "inactividad" } : undefined }); };
+  const cerrarSesion = async (porInactividad = false) => {
+    // Al trabajar sin señal, no cerrar automáticamente una sesión de guía
+    // y bloquear el reingreso offline. La sesión remota se validará al sincronizar.
+    // El teléfono debe tener bloqueo de pantalla.
+    if (porInactividad && !navigator.onLine && lastPreparedGuideId()) {
+      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
+      inactivityTimer.current = setTimeout(() => { void cerrarSesion(true); }, INACTIVITY_LIMIT_MS);
+      return;
+    }
+    await logout();
+    navigate("/", { replace: true, state: porInactividad ? { motivo: "inactividad" } : undefined });
+  };
   const handleLogout = () => cerrarSesion(false);
 
   useEffect(() => {
@@ -134,7 +146,7 @@ function Dashboard() {
     <div className="dash-content"><header className="dash-header"><div className="dash-header-inner"><div className="dash-brand"><div className="dash-brand-icon"><img src="/icono.png" alt="Icono Checua" /></div><span className="dash-brand-name">Desierto de Checua</span></div><nav className="dash-nav-desktop">{navLinks.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={linkClass}>{l.icon}{l.label}</NavLink>)}</nav><div className="dash-header-actions"><button onClick={handleLogout} className="dash-logout-btn dash-logout-desktop" title="Cerrar sesión"><LogOut size={16} /><span className="dash-logout-label">Cerrar sesión</span></button><button className="dash-hamburger" onClick={() => setMenuOpen(true)} aria-label="Abrir menú"><Menu size={22} /></button></div></div></header>
       {menuOpen && <div className="drawer-backdrop" />}
       <div ref={drawerRef} className={`drawer ${menuOpen ? "drawer-open" : ""}`}><div className="drawer-top"><button className="drawer-close" onClick={() => setMenuOpen(false)} aria-label="Cerrar menú"><X size={20} /></button></div><div className="drawer-user"><div className="drawer-avatar">{userLabel[0]?.toUpperCase() ?? "U"}</div><span className="drawer-email">{roleLabel} · {userLabel}</span></div><nav className="drawer-nav">{navLinks.map((l) => <NavLink key={l.to} to={l.to} end={l.end} className={linkClass}>{l.icon}{l.label}</NavLink>)}</nav><button onClick={handleLogout} className="drawer-logout"><LogOut size={16} />Cerrar sesión</button></div>
-      <main className="dash-main"><Outlet /></main>
+      <main className="dash-main">{role === "guia" && <OfflineSnackSyncBanner />}<Outlet /></main>
     </div>
   </div></div>;
 }

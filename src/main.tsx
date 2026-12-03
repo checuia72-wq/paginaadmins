@@ -16,3 +16,12 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 )
+
+// Instalación PWA: el HTML, JS y CSS descargados quedan disponibles sin internet.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(error => {
+      console.warn("No se pudo preparar el modo sin conexión", error);
+    });
+  });
+}

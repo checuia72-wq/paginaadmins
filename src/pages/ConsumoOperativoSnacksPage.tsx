@@ -10,6 +10,7 @@ import {
   type SnackOperationalConsumption,
   type SnackOperationalProduct,
 } from "../services/snack.service";
+import { cachedCatalog, offlineDeductions, queueOfflineOperation, syncOfflineOperations, listOfflineOperations, OFFLINE_EVENT } from "../services/offlineSnacks.service";
 import "../styles/snacks.css";
 
 type Cart = Record<number, number>;
@@ -24,6 +25,8 @@ const timeBogota = (value: string) =>
 export default function ConsumoOperativoSnacksPage() {
   const [ubicacion, setUbicacion] = useState<SnackLocationCode>("taquilla_1");
   const [products, setProducts] = useState<SnackOperationalProduct[]>([]);
+  const [guideUserId, setGuideUserId] = useState("");
+  const [deductions, setDeductions] = useState<Record<number, number>>({});
   const [consumptions, setConsumptions] = useState<SnackOperationalConsumption[]>([]);
   const [cart, setCart] = useState<Cart>({});
   const [search, setSearch] = useState("");
@@ -37,20 +40,22 @@ export default function ConsumoOperativoSnacksPage() {
   const load = useCallback(async (silent = false) => {
     silent ? setRefreshing(true) : setLoading(true);
     setError("");
-
     try {
       const current = await getCurrentRole();
-      const historyAllowed = current?.role === "administrador" || current?.role === "coordinador";
+      if (!current) throw new Error("Inicia sesión con internet antes de trabajar sin señal.");
+      const historyAllowed = current.role === "administrador" || current.role === "coordinador";
+      const userId = current.role === "guia" ? current.userId : "";
+      setGuideUserId(userId);
       setCanViewHistory(historyAllowed);
-
       const [productData, historyData] = await Promise.all([
-        getOperationalSnackProducts(ubicacion),
-        historyAllowed ? getOperationalSnackConsumptions(100) : Promise.resolve([]),
+        userId ? cachedCatalog(userId, "consumption:" + ubicacion, () => getOperationalSnackProducts(ubicacion))
+          : getOperationalSnackProducts(ubicacion),
+        historyAllowed && navigator.onLine ? getOperationalSnackConsumptions(100).catch(() => []) : Promise.resolve([]),
       ]);
-
       setProducts(productData);
       setConsumptions(historyData);
-      setCart((currentCart) => {
+      setDeductions(userId ? await offlineDeductions(userId, ubicacion) : {});
+      setCart(currentCart => {
         const next: Cart = {};
         for (const product of productData) {
           const quantity = Math.min(currentCart[product.id_producto] ?? 0, product.cantidad);
@@ -60,10 +65,7 @@ export default function ConsumoOperativoSnacksPage() {
       });
     } catch (e: any) {
       setError(e?.message || "No fue posible cargar el consumo operativo de snacks.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+    } finally { setLoading(false); setRefreshing(false); }
   }, [ubicacion]);
 
   useEffect(() => {
@@ -86,24 +88,34 @@ export default function ConsumoOperativoSnacksPage() {
     setError("");
   }, [ubicacion]);
 
+  useEffect(() => {
+    if (!guideUserId) return;
+    const refreshPending = () => void offlineDeductions(guideUserId, ubicacion).then(setDeductions).catch(() => {});
+    refreshPending();
+    window.addEventListener(OFFLINE_EVENT, refreshPending);
+    return () => window.removeEventListener(OFFLINE_EVENT, refreshPending);
+  }, [guideUserId, ubicacion]);
+  const availableProducts = useMemo(() => guideUserId
+    ? products.map(product => ({
+      ...product, cantidad: Math.max(0, product.cantidad - (deductions[product.id_producto] || 0)),
+    })) : products, [guideUserId, products, deductions]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((product) =>
-      !q ||
-      product.numero_producto.toLowerCase().includes(q) ||
-      product.nombre_producto.toLowerCase().includes(q),
+    return availableProducts.filter((product) =>
+      !q || product.numero_producto.toLowerCase().includes(q) || product.nombre_producto.toLowerCase().includes(q),
     );
-  }, [products, search]);
+  }, [availableProducts, search]);
 
   const cartItems = useMemo(
     () =>
-      products
+      availableProducts
         .filter((product) => (cart[product.id_producto] ?? 0) > 0)
         .map((product) => ({
           product,
           cantidad: cart[product.id_producto] ?? 0,
         })),
-    [products, cart],
+    [availableProducts, cart],
   );
 
   const units = cartItems.reduce((sum, item) => sum + item.cantidad, 0);
@@ -129,29 +141,40 @@ export default function ConsumoOperativoSnacksPage() {
     );
     if (!confirmed) return;
 
+    if (cartItems.some(({ product, cantidad }) => cantidad > product.cantidad)) {
+      setError("Una cantidad supera las unidades disponibles, considerando movimientos pendientes.");
+      return;
+    }
     setSaving(true);
     setError("");
     setSuccess("");
-
     try {
-      await registerOperationalSnackConsumption(
-        cartItems.map(({ product, cantidad }) => ({
-          id_producto: product.id_producto,
-          cantidad,
-        })),
-        ubicacion,
-      );
-
-      setCart({});
-      setSuccess(
-        `Consumo operativo registrado: ${units} unidad${units === 1 ? "" : "es"} descontada${units === 1 ? "" : "s"} de ${snackLocationLabel(ubicacion)}.`,
-      );
-      await load(true);
+      const items = cartItems.map(({ product, cantidad }) => ({ id_producto: product.id_producto, cantidad }));
+      if (guideUserId) {
+        await queueOfflineOperation({ userId: guideUserId, kind: "consumo", location: ubicacion, items });
+        setCart({});
+        setSuccess(`Consumo de ${units} unidad(es) guardado en este dispositivo. El servidor lo descontará al sincronizar.`);
+        if (navigator.onLine) {
+          try {
+            await syncOfflineOperations(guideUserId);
+            const pending = await listOfflineOperations(guideUserId);
+            if (!pending.some(op => op.kind === "consumo" && op.location === ubicacion)) {
+              setSuccess(`Consumo operativo de ${units} unidad(es) sincronizado correctamente.`);
+              await load(true);
+            }
+          } catch {
+            setSuccess(`El consumo de ${units} unidad(es) quedó guardado localmente. Reintenta la sincronización al recuperar señal.`);
+          }
+        }
+      } else {
+        await registerOperationalSnackConsumption(items, ubicacion);
+        setCart({});
+        setSuccess(`Consumo operativo registrado: ${units} unidad(es) descontadas de ${snackLocationLabel(ubicacion)}.`);
+        await load(true);
+      }
     } catch (e: any) {
-      setError(e?.message || "No fue posible registrar el consumo operativo.");
-    } finally {
-      setSaving(false);
-    }
+      setError(e?.message || "No se pudo guardar el consumo; el carrito se conserva.");
+    } finally { setSaving(false); }
   };
 
   return (
@@ -179,7 +202,7 @@ export default function ConsumoOperativoSnacksPage() {
         </div>
         <div>
           <span>Productos disponibles</span>
-          <b>{products.filter((product) => product.cantidad > 0).length}</b>
+          <b>{availableProducts.filter((product) => product.cantidad > 0).length}</b>
         </div>
         <div>
           <span>Unidades seleccionadas</span>
@@ -334,7 +357,7 @@ export default function ConsumoOperativoSnacksPage() {
             onClick={consume}
           >
             <PackageMinus size={17} />
-            {saving ? "Registrando…" : "Consumir snacks"}
+            {saving ? "Guardando…" : guideUserId && !navigator.onLine ? "Guardar consumo pendiente" : "Consumir snacks"}
           </button>
         </aside>
       </div>

@@ -15,6 +15,7 @@ import {
   type SnackSalePayment,
   type SnackSalePaymentInput,
 } from "../services/snack.service";
+import { cachedCatalog, offlineDeductions, queueOfflineOperation, listOfflineOperations, syncOfflineOperations, OFFLINE_EVENT } from "../services/offlineSnacks.service";
 import "../styles/snacks.css";
 
 const money = (value: number) => `$${Number(value || 0).toLocaleString("es-CO")}`;
@@ -40,6 +41,8 @@ export default function VentasSnacksPage({
   const pageTitle = titulo || `Ventas ${locationLabel}`;
 
   const [products, setProducts] = useState<SnackProduct[]>([]);
+  const [guideUserId, setGuideUserId] = useState("");
+  const [deductions, setDeductions] = useState<Record<number, number>>({});
   const [metodos, setMetodos] = useState<string[]>([]);
   const [sales, setSales] = useState<SnackSale[]>([]);
   const [cart, setCart] = useState<Cart>({});
@@ -53,6 +56,7 @@ export default function VentasSnacksPage({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [online, setOnline] = useState(() => navigator.onLine);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -60,17 +64,24 @@ export default function VentasSnacksPage({
     silent ? setRefreshing(true) : setLoading(true);
     setError("");
     try {
-      const [productData, paymentData, saleData, currentRole] = await Promise.all([
-        getSnackProducts(false, ubicacion),
-        getMetodosPagoActivos(),
-        getSnackSalesByDate(todayBogota(), ubicacion),
-        getCurrentRole(),
+      const currentRole = await getCurrentRole();
+      if (!currentRole) throw new Error("Inicia sesión con señal para preparar el modo sin conexión.");
+      const isGuide = currentRole.role === "guia";
+      const userId = isGuide ? currentRole.userId : "";
+      setGuideUserId(userId);
+      const [productData, paymentData, saleData] = await Promise.all([
+        isGuide ? cachedCatalog(userId, "sale:" + ubicacion, () => getSnackProducts(false, ubicacion))
+          : getSnackProducts(false, ubicacion),
+        isGuide ? cachedCatalog(userId, "payment-methods", getMetodosPagoActivos)
+          : getMetodosPagoActivos(),
+        navigator.onLine ? getSnackSalesByDate(todayBogota(), ubicacion).catch(() => []) : Promise.resolve([]),
       ]);
       setProducts(productData);
       setMetodos(paymentData);
       setSales(saleData);
-      setIsAdmin(currentRole?.role === "administrador");
-      setCart((current) => {
+      setIsAdmin(currentRole.role === "administrador");
+      setDeductions(isGuide ? await offlineDeductions(userId, ubicacion) : {});
+      setCart(current => {
         const next: Cart = {};
         for (const product of productData) {
           const qty = Math.min(current[product.id_producto] ?? 0, product.cantidad);
@@ -78,22 +89,18 @@ export default function VentasSnacksPage({
         }
         return next;
       });
-      if (paymentData.length === 1) {
-        setPayments((current) =>
-          current.length === 1 && !current[0].medio_pago && current[0].monto === 0
-            ? [{ ...current[0], medio_pago: paymentData[0] }]
-            : current,
-        );
-      }
+      if (paymentData.length === 1) setPayments(current =>
+        current.length === 1 && !current[0].medio_pago && current[0].monto === 0
+          ? [{ ...current[0], medio_pago: paymentData[0] }] : current);
     } catch (e: any) {
       setError(e?.message || `No fue posible cargar las ventas de ${locationLabel}.`);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+    } finally { setLoading(false); setRefreshing(false); }
   }, [ubicacion, locationLabel]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { const track = () => setOnline(navigator.onLine);
+    window.addEventListener("online", track); window.addEventListener("offline", track);
+    return () => { window.removeEventListener("online", track); window.removeEventListener("offline", track); }; }, []);
 
   useEffect(() => {
     const refresh = () => void load(true);
@@ -101,16 +108,29 @@ export default function VentasSnacksPage({
     return () => window.removeEventListener("snack-stock-changed", refresh);
   }, [load]);
 
+  useEffect(() => {
+    if (!guideUserId) return;
+    const refreshPending = () => void offlineDeductions(guideUserId, ubicacion).then(setDeductions).catch(() => {});
+    refreshPending();
+    window.addEventListener(OFFLINE_EVENT, refreshPending);
+    return () => window.removeEventListener(OFFLINE_EVENT, refreshPending);
+  }, [guideUserId, ubicacion]);
+
+  const availableProducts = useMemo(() => guideUserId
+    ? products.map(product => ({
+      ...product, cantidad: Math.max(0, product.cantidad - (deductions[product.id_producto] || 0)),
+    })) : products, [guideUserId, products, deductions]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return products.filter((product) =>
+    return availableProducts.filter((product) =>
       !q || [product.numero_producto, product.nombre_producto].some((value) => value.toLowerCase().includes(q)),
     );
-  }, [products, search]);
+  }, [availableProducts, search]);
 
-  const cartItems = useMemo(() => products
+  const cartItems = useMemo(() => availableProducts
     .filter((product) => (cart[product.id_producto] ?? 0) > 0)
-    .map((product) => ({ product, cantidad: cart[product.id_producto] ?? 0 })), [products, cart]);
+    .map((product) => ({ product, cantidad: cart[product.id_producto] ?? 0 })), [availableProducts, cart]);
 
   const total = cartItems.reduce((sum, item) => sum + item.product.precio * item.cantidad, 0);
   const units = cartItems.reduce((sum, item) => sum + item.cantidad, 0);
@@ -178,21 +198,44 @@ export default function VentasSnacksPage({
       return;
     }
 
+    if (cartItems.some(({ product, cantidad }) => cantidad > product.cantidad)) {
+      setError("El inventario disponible ya fue utilizado por un movimiento pendiente. Revisa las cantidades.");
+      return;
+    }
     setSaving(true);
     setError("");
     setSuccess("");
     try {
-      await registerSnackSale(
-        cartItems.map(({ product, cantidad }) => ({ id_producto: product.id_producto, cantidad })),
-        cleanPayments,
-        ubicacion,
-      );
-      setCart({});
-      setPayments([emptyPayment()]);
-      setSuccess(`Venta registrada por ${money(total)} en ${locationLabel} con ${cleanPayments.length} método${cleanPayments.length === 1 ? "" : "s"} de pago. El inventario fue descontado automáticamente.`);
-      await load(true);
+      const items = cartItems.map(({ product, cantidad }) => ({ id_producto: product.id_producto, cantidad }));
+      if (guideUserId) {
+        await queueOfflineOperation({
+          userId: guideUserId, kind: "venta", location: ubicacion,
+          items, payments: cleanPayments, expectedTotal: total,
+        });
+        setCart({});
+        setPayments([emptyPayment()]);
+        setSuccess(`Venta de ${money(total)} guardada en este dispositivo. Solo se descontará en Supabase cuando figure como sincronizada.`);
+        if (navigator.onLine) {
+          try {
+            await syncOfflineOperations(guideUserId);
+            const pending = await listOfflineOperations(guideUserId);
+            if (!pending.some(op => op.kind === "venta" && op.location === ubicacion)) {
+              setSuccess(`Venta de ${money(total)} sincronizada correctamente.`);
+              await load(true);
+            }
+          } catch {
+            setSuccess(`La venta de ${money(total)} quedó guardada en el dispositivo. Reintenta la sincronización cuando mejore la señal.`);
+          }
+        }
+      } else {
+        await registerSnackSale(items, cleanPayments, ubicacion);
+        setCart({});
+        setPayments([emptyPayment()]);
+        setSuccess(`Venta registrada por ${money(total)} en ${locationLabel}. Inventario actualizado.`);
+        await load(true);
+      }
     } catch (e: any) {
-      setError(e?.message || "No fue posible registrar la venta.");
+      setError(e?.message || "No fue posible guardar la venta; el carrito sigue intacto.");
     } finally {
       setSaving(false);
     }
@@ -281,7 +324,7 @@ export default function VentasSnacksPage({
       <div className="snack-page-head">
         <div>
           <h1>{pageTitle}</h1>
-          <p>Registra ventas usando únicamente el inventario disponible en <strong>{locationLabel}</strong>.</p>
+          <p>Registra ventas usando el inventario disponible en <strong>{locationLabel}</strong>. {guideUserId && "Sin señal, quedarán pendientes hasta sincronizarse."}</p>
         </div>
         <button className="snack-btn secondary" onClick={() => load(true)} disabled={refreshing}>
           <RefreshCw size={16} className={refreshing ? "spin-icon" : ""} /> Actualizar
@@ -292,9 +335,9 @@ export default function VentasSnacksPage({
       {success && <div className="snack-alert success">{success}</div>}
 
       <div className="snack-kpis">
-        <div><span>Ventas de hoy · {locationLabel}</span><b>{sales.length}</b></div>
-        <div><span>Recaudo hoy</span><b>{money(totalToday)}</b></div>
-        <div><span>Productos disponibles</span><b>{products.filter((p) => p.cantidad > 0).length}</b></div>
+        <div><span>Ventas sincronizadas hoy · {locationLabel}</span><b>{online ? sales.length : "—"}</b></div>
+        <div><span>Recaudo sincronizado hoy</span><b>{online ? money(totalToday) : "—"}</b></div>
+        <div><span>Productos disponibles</span><b>{availableProducts.filter((p) => p.cantidad > 0).length}</b></div>
         <div><span>Unidades en carrito</span><b>{units}</b></div>
       </div>
 
@@ -485,16 +528,17 @@ export default function VentasSnacksPage({
             onClick={sell}
           >
             <CreditCard size={19} />
-            {saving ? "Registrando venta…" : `Cobrar ${money(total)}`}
+            {saving ? "Guardando…" : guideUserId && !online ? `Guardar venta pendiente · ${money(total)}` : `Cobrar ${money(total)}`}
           </button>
         </aside>
       </div>
 
       <section className="snack-card">
         <div className="snack-card-title">
-          <div><strong>Ventas registradas hoy · {locationLabel}</strong></div>
+          <div><strong>Ventas sincronizadas hoy · {locationLabel}</strong></div>
           <span>{todayBogota()}</span>
         </div>
+        {!online && guideUserId && <p className="snack-alert info">El historial requiere conexión. Los movimientos guardados en este dispositivo aparecen en el indicador de sincronización.</p>}
         <div className="snack-table-wrap">
           <table className="snack-table">
             <thead><tr><th>Hora</th><th>Productos</th><th>Métodos de pago</th><th>Referencias</th><th>Vendedor</th><th>Total</th><th></th></tr></thead>

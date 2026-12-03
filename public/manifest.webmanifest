@@ -1,0 +1,31 @@
+{
+  "id": "/app/",
+  "name": "Checua Admin · Guías",
+  "short_name": "Checua Guías",
+  "description": "Registro de ventas y consumos del enclave incluso sin señal",
+  "start_url": "/app/ventas-snacks-enclave",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#faf9f6",
+  "theme_color": "#17110d",
+  "icons": [
+    {
+      "src": "/checua-offline-icon.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/checua-offline-icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/checua-offline-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
