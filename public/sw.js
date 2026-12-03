@@ -1,7 +1,7 @@
 /* Checua PWA: caché solo del shell y recursos públicos del MISMO dominio.
    NO intercepta Supabase ni guarda respuestas de datos personales. */
-const CACHE="checua-shell-v1";
-const PUBLIC=["/","/index.html","/icono.png","/manifest.webmanifest","/checua-offline-icon.svg","/control-operativo-fix.css"];
+const CACHE="checua-shell-v3-svg";
+const PUBLIC=["/","/index.html","/manifest.webmanifest","/checua-app-icon-180-v3.png","/checua-app-icon-192-v3.png","/checua-app-icon-512-v3.png","/checua-app-icon-maskable-v3.png","/control-operativo-fix.css"];
 self.addEventListener("install",event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(CACHE);
