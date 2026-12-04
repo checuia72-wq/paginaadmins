@@ -212,6 +212,16 @@ export async function getClientes(){
   }
   return (data??[]).map(c=>({...c,identidad:identityByPhone.get(normalize(c.telefono))??null}));
 }
+export async function asegurarClienteReserva(telefono: string, idPlan: number) {
+  const { error } = await getClient().from("cliente").upsert({
+    telefono,
+    atencion_humana: true,
+    etapaconversacion: "saludo",
+    id_plan: idPlan,
+  }, { onConflict: "telefono", ignoreDuplicates: true });
+  if (error) throw error;
+}
+
 export async function createCliente(payload:any){const{data,error}=await getClient().from("cliente").insert(payload).select().single();if(error)throw error;return data}
 export async function updateCliente(telefono:string,payload:any){const{data,error}=await getClient().from("cliente").update(payload).eq("telefono",telefono).select().single();if(error)throw error;return data}
 export async function deleteCliente(telefono:string){const{error}=await getClient().from("cliente").delete().eq("telefono",telefono);if(error)throw error}

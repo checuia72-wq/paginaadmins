@@ -71,6 +71,8 @@ BEGIN
 
   v_hash := md5(jsonb_build_object(
     'id_plan',v.id_plan,'fecha_reserva',v.fecha_reserva,
+    'id_hora',v.id_hora,'telefono_cliente',v.telefono_cliente,
+    'guia_username',v.guia_username,'guia_telefono',v.guia_telefono,
     'cantidad_personas',v.cantidad_personas,
     'precio_unitario',v.precio_unitario,'valor_total',v.valor_total,
     'valor_abonado',v.valor_abonado,
@@ -140,6 +142,7 @@ CREATE OR REPLACE FUNCTION public.estado_pdf_reserva(p_id_reserva integer)
 AS $function$
 DECLARE
   v_role text;
+  v_change_time timestamptz;
   v_file_time timestamptz;
   v_request_time timestamptz;
   v_request_id bigint;
@@ -160,9 +163,16 @@ BEGIN
   ORDER BY updated_at DESC LIMIT 1;
   SELECT solicitado_en,request_id INTO v_request_time,v_request_id
   FROM public.reserva_pdf_reenvio WHERE id_reserva=p_id_reserva;
+  SELECT max(fecha) INTO v_change_time
+  FROM public.actividad_sistema
+  WHERE registro_id=p_id_reserva::text
+    AND tabla IN ('reserva','participante','reserva_pago','reserva_adicional','reserva_plan_adicional')
+    AND cambios <> '{}'::jsonb;
   RETURN jsonb_build_object(
     'disponible', v_file_time IS NOT NULL
-      AND (v_request_time IS NULL OR v_file_time >= v_request_time),
+      AND (v_request_time IS NULL OR v_file_time >= v_request_time)
+      AND (v_change_time IS NULL OR v_file_time >= v_change_time),
+    'cambios_sin_pdf', v_change_time > v_file_time,
     'tiene_archivo',v_file_time IS NOT NULL,
     'pendiente_generacion', v_request_time IS NOT NULL
       AND (v_file_time IS NULL OR v_file_time < v_request_time),

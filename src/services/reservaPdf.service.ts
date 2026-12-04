@@ -6,12 +6,13 @@ export async function rehacerYReenviarPdfReserva(idReserva: number): Promise<voi
   const { error } = await supabase.rpc("rehacer_y_reenviar_pdf_reserva", {
     p_id_reserva: idReserva,
   });
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   // La solicitud se encola de forma asíncrona; no implica que WhatsApp ya la haya entregado.
 }
 
 export type EstadoPdfReserva = {
   disponible: boolean;
+  cambios_sin_pdf?: boolean;
   tiene_archivo: boolean;
   pendiente_generacion: boolean;
   generado_en: string | null;
@@ -25,7 +26,7 @@ export async function obtenerEstadoPdfReserva(idReserva: number): Promise<Estado
   const { data, error } = await supabase.rpc("estado_pdf_reserva", {
     p_id_reserva: idReserva,
   });
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   if (!data || typeof data !== "object" || typeof data.disponible !== "boolean") {
     throw new Error("No fue posible confirmar si el PDF está actualizado.");
   }

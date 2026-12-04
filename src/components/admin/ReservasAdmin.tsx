@@ -5,8 +5,7 @@ import {
   updateReserva,
   deleteReserva,
   getPlanes,
-  getClientes,
-  createCliente,
+  asegurarClienteReserva,
   getParticipantesPorReserva,
   createParticipante,
   updateParticipante,
@@ -194,7 +193,6 @@ function fmtHora(h?: string | null) {
 export default function ReservasAdmin() {
   const [reservas, setReservas] = useState<Reserva[]>([]);
   const [planes, setPlanes] = useState<Plan[]>([]);
-  const [clientes, setClientes] = useState<{ telefono: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [estadoFilter, setEstadoFilter] = useState<"todos" | "aprobado" | "pendiente">("todos");
@@ -237,10 +235,9 @@ export default function ReservasAdmin() {
   const fetchAll = async () => {
     try {
       setLoading(true);
-      const [r, p, c] = await Promise.all([getReservas(), getPlanes(), getClientes()]);
+      const [r, p] = await Promise.all([getReservas(), getPlanes()]);
       setReservas(r);
       setPlanes(p);
-      setClientes(c);
     } catch (e) {
       console.error(e);
     } finally {
@@ -680,7 +677,7 @@ export default function ReservasAdmin() {
     tipo_almuerzo: p.tipo_almuerzo?.trim() || null,
   });
 
-  const handleSave = async () => {
+  const handleSave = async (solicitarPdf = true) => {
     setFormError(null);
     setSaving(true);
     try {
@@ -825,16 +822,11 @@ export default function ReservasAdmin() {
         throw new Error("Elige un guía válido con teléfono registrado para modificar el acompañante.");
       }
 
-      if (editing) {
-        if (!clientes.some((c) => c.telefono === clientPhone)) {
-          await createCliente({
-            telefono: clientPhone,
-            atencion_humana: true,
-            etapaconversacion: "saludo",
-            id_plan: selectedPlanId,
-          });
-        }
+      if (editing?.telefono_cliente !== clientPhone) {
+        await asegurarClienteReserva(clientPhone, selectedPlanId);
+      }
 
+      if (editing) {
         const updatedReserva = await updateReserva(editing.id_reserva, {
           telefono_cliente: clientPhone,
           id_plan: selectedPlanId,
@@ -889,15 +881,6 @@ export default function ReservasAdmin() {
           }
         }
       } else {
-        if (!clientes.some((c) => c.telefono === clientPhone)) {
-          await createCliente({
-            telefono: clientPhone,
-            atencion_humana: true,
-            etapaconversacion: "saludo",
-            id_plan: Number(formData.id_plan),
-          });
-        }
-
         const created = await createReserva({
           telefono_cliente: clientPhone,
           id_plan: selectedPlanId,
@@ -923,7 +906,7 @@ export default function ReservasAdmin() {
       // Tras editar una reserva YA aprobada, el documento anterior queda obsoleto.
       // Solicitar el nuevo PDF solo DESPUÉS de guardar reserva, participantes y
       // adicionales: n8n debe leer el estado más reciente de Supabase.
-      const solicitarConfirmacionActualizada = Boolean(editing?.aprobado && formData.aprobado);
+      const solicitarConfirmacionActualizada = Boolean(solicitarPdf && editing?.aprobado && formData.aprobado);
       let errorPdf = "";
       if (solicitarConfirmacionActualizada && editing) {
         try {
@@ -1379,8 +1362,6 @@ export default function ReservasAdmin() {
               <button className="rv-modal-close" onClick={() => setShowForm(false)}><X size={20} /></button>
             </div>
             <div className="rv-modal-body">
-              {formError && <div className="rv-field-error" style={{ marginBottom: 14 }}>{formError}</div>}
-
               <div className="rv-form-group">
                 <label>Plan *</label>
                 <select
@@ -1581,12 +1562,17 @@ export default function ReservasAdmin() {
                 refrigerio={refrigerioPdf} onRefrigerioChange={setRefrigerioPdf}/>}
               {renderParticipantsForm()}
             </div>
+            {formError && <div role="alert" className="rv-field-error">{formError}</div>}
             <div className="rv-modal-footer">
               <button className="rv-btn-cancel" onClick={() => setShowForm(false)} disabled={saving}>Cancelar</button>
               {editing?.aprobado && formData.aprobado && (
                 <span style={{ maxWidth: 330, fontSize: 12, color: "#6b5c51" }}>
-                  Al guardar se solicitará automáticamente un nuevo PDF con los participantes, el total y el saldo actualizados.
+                  El PDF se genera con los participantes y pagos guardados.
                 </span>
+              )}
+              {pdfAlGuardar && editing?.aprobado && formData.aprobado && (
+                <button className="rv-btn-cancel" onClick={() => void handleSave(false)}
+                  disabled={saving || loadingEditParticipants || cargandoDetalleEditing}>Guardar sin reenviar</button>
               )}
               <button className="rv-btn-save" onClick={() => void handleSave()}
                 disabled={saving || loadingEditParticipants || cargandoDetalleEditing}>
