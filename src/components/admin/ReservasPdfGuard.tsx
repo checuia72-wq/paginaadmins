@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import ReservasApprovalGuard from "./ReservasApprovalGuard";
 import { getReservas } from "../../services/api.service";
+import { obtenerEstadoPdfReserva } from "../../services/reservaPdf.service";
 
 type ReservaPdf = {
   id_reserva: number;
@@ -36,6 +37,22 @@ async function downloadReservaPdf(reserva: ReservaPdf) {
 
   if (!supabaseUrl) {
     alert("No se pudo consultar el PDF porque Supabase no está configurado.");
+    return;
+  }
+
+  // Si acaba de modificarse la reserva, el PDF antiguo puede seguir en
+  // Storage mientras n8n genera la versión nueva. Nunca descargarlo.
+  try {
+    const estado = await obtenerEstadoPdfReserva(reserva.id_reserva);
+    if (!estado.disponible) {
+      alert(estado.pendiente_generacion
+        ? "La nueva confirmación está pendiente de generarse en n8n. El PDF anterior está bloqueado para evitar enviar datos desactualizados. Verifica n8n y vuelve a intentar."
+        : "Todavía no hay un PDF de confirmación disponible para esta reserva. Solicita su regeneración desde Editar / rehacer PDF.");
+      return;
+    }
+  } catch (error) {
+    console.error("No se pudo verificar la vigencia del PDF", error);
+    alert("No se puede comprobar si el PDF está actualizado. Por seguridad no se descargará; inténtalo nuevamente.");
     return;
   }
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, CreditCard, Plus, Settings2, Tag, Trash2, X } from "lucide-react";
 import ReservasAdmin from "./ReservasAdmin";
 import { getReservas, updateReserva } from "../../services/api.service";
+import { rehacerYReenviarPdfReserva } from "../../services/reservaPdf.service";
 import { listAvailableGuides, type ManagedUser } from "../../services/adminUsers.service";
 import { getMetodosPagoActivos } from "../../services/medioPago.service";
 import { getRestaurantesActivos } from "../../services/restaurante.service";
@@ -415,7 +416,21 @@ export default function ReservasApprovalGuard() {
       ));
       setValorTotal(formatMoney(totalNuevo));
       setValorUnitario(formatMoney(unitarioNuevo));
-      setAdvancedSaved(`Cambios guardados. Nuevo total: ${formatMoney(totalNuevo)}.`);
+      // Las modificaciones financieras de una reserva ya aprobada también
+      // invalidan su PDF anterior, aunque se hagan desde el panel de aprobación.
+      let pdfError = "";
+      if (selected.aprobado) {
+        try {
+          await rehacerYReenviarPdfReserva(selected.id_reserva);
+        } catch (error) {
+          pdfError = error instanceof Error ? error.message : "No se pudo solicitar el PDF";
+        }
+      }
+      setAdvancedSaved(`Cambios guardados. Nuevo total: ${formatMoney(totalNuevo)}.` +
+        (selected.aprobado && !pdfError ? " Confirmación actualizada solicitada a n8n." : ""));
+      if (pdfError) setError(
+        "El nuevo valor se guardó, pero no se pudo solicitar la confirmación actualizada. NO compartas el PDF anterior: " + pdfError
+      );
     } catch (e: any) {
       console.error(e);
       setError(e?.message || "No fue posible guardar el nuevo valor de la reserva.");

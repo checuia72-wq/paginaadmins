@@ -680,7 +680,7 @@ export default function ReservasAdmin() {
     tipo_almuerzo: p.tipo_almuerzo?.trim() || null,
   });
 
-  const handleSave = async (reenviarPdf = false) => {
+  const handleSave = async () => {
     setFormError(null);
     setSaving(true);
     try {
@@ -691,10 +691,6 @@ export default function ReservasAdmin() {
       }
       if (editing && (!detalleEditing || cargandoDetalleEditing)) {
         setFormError("Espera a que se carguen el historial y los adicionales antes de guardar.");
-        return;
-      }
-      if (reenviarPdf && (!editing?.aprobado || !formData.aprobado)) {
-        setFormError("Para rehacer el PDF la reserva debe permanecer aprobada.");
         return;
       }
       if (extrasDirty && extrasEdit.some(item =>
@@ -923,12 +919,17 @@ export default function ReservasAdmin() {
         }
       }
 
+      // IMPORTANTE: la aprobación original genera un PDF una sola vez.
+      // Tras editar una reserva YA aprobada, el documento anterior queda obsoleto.
+      // Solicitar el nuevo PDF solo DESPUÉS de guardar reserva, participantes y
+      // adicionales: n8n debe leer el estado más reciente de Supabase.
+      const solicitarConfirmacionActualizada = Boolean(editing?.aprobado && formData.aprobado);
       let errorPdf = "";
-      if (reenviarPdf && editing) {
+      if (solicitarConfirmacionActualizada && editing) {
         try {
           await rehacerYReenviarPdfReserva(editing.id_reserva);
         } catch (error) {
-          errorPdf = error instanceof Error ? error.message : "No se pudo enviar la solicitud a n8n";
+          errorPdf = error instanceof Error ? error.message : "No se pudo solicitar el nuevo PDF en n8n";
         }
       }
 
@@ -940,9 +941,9 @@ export default function ReservasAdmin() {
       setPdfAlGuardar(false);
       await fetchAll();
       if (errorPdf) {
-        window.alert("Los cambios se guardaron, pero no se pudo solicitar el nuevo PDF: " + errorPdf);
-      } else if (reenviarPdf) {
-        window.alert("Cambios guardados. La regeneración y el reenvío del PDF quedaron solicitados; verifica su ejecución en n8n.");
+        window.alert("Los cambios de la reserva quedaron guardados, pero no se pudo solicitar la confirmación actualizada. NO envíes el PDF anterior al cliente: " + errorPdf);
+      } else if (solicitarConfirmacionActualizada) {
+        window.alert("Reserva y participantes guardados. Se solicitó a n8n regenerar y reenviar la confirmación con las cifras actualizadas. Revisa que el nuevo PDF se haya generado antes de compartirlo.");
       }
     } catch (e: any) {
       console.error(e);
@@ -1582,16 +1583,19 @@ export default function ReservasAdmin() {
             </div>
             <div className="rv-modal-footer">
               <button className="rv-btn-cancel" onClick={() => setShowForm(false)} disabled={saving}>Cancelar</button>
-              {editing?.aprobado && <button className="rv-xp-secondary-btn" type="button"
-                onClick={() => void handleSave(!pdfAlGuardar)} disabled={saving || loadingEditParticipants || cargandoDetalleEditing}>
-                {pdfAlGuardar ? "Guardar sin reenviar" : "Guardar y rehacer PDF"}
-              </button>}
-              <button className="rv-btn-save" onClick={() => void handleSave(Boolean(editing?.aprobado && pdfAlGuardar))}
+              {editing?.aprobado && formData.aprobado && (
+                <span style={{ maxWidth: 330, fontSize: 12, color: "#6b5c51" }}>
+                  Al guardar se solicitará automáticamente un nuevo PDF con los participantes, el total y el saldo actualizados.
+                </span>
+              )}
+              <button className="rv-btn-save" onClick={() => void handleSave()}
                 disabled={saving || loadingEditParticipants || cargandoDetalleEditing}>
                 {saving
                   ? "Guardando..."
                   : editing
-                    ? pdfAlGuardar ? "Guardar cambios y solicitar PDF" : "Guardar cambios de la reserva"
+                    ? editing.aprobado && formData.aprobado
+                      ? "Guardar y actualizar confirmación"
+                      : "Guardar cambios de la reserva"
                     : isLargeGroup
                       ? hasFullGroupList
                         ? `Crear grupo con ${newParticipants.length} participantes`
