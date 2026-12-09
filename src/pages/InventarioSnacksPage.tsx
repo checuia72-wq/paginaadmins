@@ -157,6 +157,13 @@ export default function InventarioSnacksPage() {
   const lowStock = products.filter((p) => p.activo && (p.cantidad_taquilla_1 <= 5 || p.cantidad_enclave <= 5)).length;
   const expiryAlerts = useMemo(() => expiryLots.filter((lot) => daysUntil(lot.fecha_vencimiento) <= 20), [expiryLots]);
   const expiryUnits = expiryAlerts.reduce((sum, lot) => sum + lot.cantidad_actual, 0);
+  const expiryProduct = products.find((p) => String(p.id_producto) === expiryForm.id_producto);
+  const expiryStock = expiryProduct ? (expiryForm.codigo_ubicacion === "taquilla_1" ? expiryProduct.cantidad_taquilla_1 : expiryProduct.cantidad_enclave) : 0;
+  const expiryOtherUnits = expiryLots.filter((lot) => String(lot.id_producto) === expiryForm.id_producto && lot.codigo_ubicacion === expiryForm.codigo_ubicacion && lot.id_lote_vencimiento !== expiryEditing?.id_lote_vencimiento).reduce((sum, lot) => sum + lot.cantidad_actual, 0);
+  const expiryPreviousUnits = expiryEditing && String(expiryEditing.id_producto) === expiryForm.id_producto && expiryEditing.codigo_ubicacion === expiryForm.codigo_ubicacion ? expiryEditing.cantidad_actual : 0;
+  const expiryUnassigned = Math.max(0, expiryStock - expiryOtherUnits);
+  const expiryOverallocated = Math.max(0, expiryOtherUnits + expiryPreviousUnits - expiryStock);
+
 
   const startCreate = () => {
     setEditing(null);
@@ -308,7 +315,7 @@ export default function InventarioSnacksPage() {
       resetExpiry();
       await load(true);
     } catch (e: any) {
-      setError(e?.message || "No fue posible guardar la fecha de vencimiento.");
+      setError(e?.code === "23505" ? "No se pudo guardar el lote por un conflicto de registro. Actualiza el inventario e inténtalo de nuevo." : e?.message || "No fue posible guardar la fecha de vencimiento.");
     } finally {
       setExpirySaving(false);
     }
@@ -416,6 +423,11 @@ export default function InventarioSnacksPage() {
             </div>
 
             {canManageExpiry && (
+              <>
+              <div className="snack-card-title" style={{ marginTop: 12 }}>
+                <div><strong>{expiryEditing ? `Editando lote #${expiryEditing.id_lote_vencimiento}` : "Registrar un nuevo lote"}</strong></div>
+                {expiryEditing && <button type="button" className="snack-btn secondary" disabled={expirySaving} onClick={() => { resetExpiry(); setError(""); setSuccess(""); }}>Nuevo lote</button>}
+              </div>
               <div className="snack-expiry-form">
                 <label>Producto *
                   <select value={expiryForm.id_producto} onChange={(e) => setExpiryForm({ ...expiryForm, id_producto: e.target.value })}>
@@ -441,6 +453,14 @@ export default function InventarioSnacksPage() {
                 <button className="snack-btn primary" disabled={expirySaving} onClick={saveExpiry}><Save size={16} /> {expirySaving ? "Guardando…" : expiryEditing ? "Actualizar lote" : "Agregar fecha"}</button>
                 {expiryEditing && <button className="snack-btn secondary" onClick={resetExpiry}><X size={16} /> Cancelar</button>}
               </div>
+              {expiryProduct && (
+                <div className={expiryOverallocated > 0 ? "snack-expiry-warning" : "snack-muted"} style={{ marginTop: 8 }}>
+                  <div><strong>Stock del punto: {expiryStock} · Otros lotes: {expiryOtherUnits} · Máximo disponible para este lote: {expiryUnassigned}</strong>
+                    <div>{expiryOverallocated > 0 ? `Hay ${expiryOverallocated} unidades de más asignadas a lotes. Corrige las cantidades según el conteo físico antes de registrar unidades adicionales.` : "Puedes registrar lotes independientes aunque tengan la misma fecha de vencimiento."}</div>
+                  </div>
+                </div>
+              )}
+              </>
             )}
 
             {expiryAlerts.length > 0 && (
@@ -460,7 +480,7 @@ export default function InventarioSnacksPage() {
                     const status = days < 0 ? `Vencido hace ${Math.abs(days)} día${Math.abs(days) === 1 ? "" : "s"}` : days === 0 ? "Vence hoy" : `${days} día${days === 1 ? "" : "s"}`;
                     return (
                       <tr key={lot.id_lote_vencimiento} className={urgent ? "snack-expiry-row-warning" : ""}>
-                        <td><strong>{lot.nombre_producto}</strong><small className="snack-cell-sub">{lot.numero_producto}</small></td>
+                        <td><strong>{lot.nombre_producto}</strong><small className="snack-cell-sub">Producto {lot.numero_producto} · Lote #{lot.id_lote_vencimiento}</small></td>
                         <td>{locationLabel(lot.codigo_ubicacion)}</td>
                         <td>{lot.fecha_vencimiento}</td>
                         <td><strong>{lot.cantidad_actual}</strong></td>
