@@ -1172,3 +1172,20 @@
 .planes-page .plan-date-history-body>.dynamic-list { max-height:240px; overflow-y:auto; background:#f5f2ed; }
 .planes-page .plan-date-history-body .dynamic-item { background:#fcfbf9; }
 .planes-page .plan-date-editor .dynamic-item input { min-width:0; }
+
+/* Etiqueta comercial de disponibilidad (CH045); no modifica el calendario. */
+.planes-page .plan-weekend-availability {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: normal;
+  line-height: 1.35;
+  max-width: 170px;
+  gap: 2px;
+}
+.planes-page .plan-weekend-availability small {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: normal;
+}
